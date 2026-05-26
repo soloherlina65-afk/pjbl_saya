@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Zombie Survival - Minecraft vs Cat Meme</title>
+
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { overflow: hidden; background: #111; font-family: Arial, sans-serif; }
+canvas { display: block; background: linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px); background-size: 40px 40px; }
+
+/* Styles for Start Screen */
+#startScreen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); display: flex; flex-direction: column; justify-content: center; align-items: center; color: white; z-index: 30; }
+#startScreen h1 { font-size: 60px; margin-bottom: 20px; color: #00ff88; }
+#startScreen button { padding: 20px 40px; font-size: 24px; cursor: pointer; background: #00ff88; border: none; border-radius: 10px; font-weight: bold; }
+
+#hud { position: absolute; top: 15px; left: 15px; z-index: 10; user-select: none; }
+.box { background: rgba(0,0,0,0.75); color: white; padding: 15px; border-radius: 15px; width: 220px; border: 2px solid #00ff88; }
+.box h2 { margin-bottom: 10px; font-size: 20px; }
+.box p { margin: 10px 0; font-size: 18px; }
+.healthContainer { width: 100%; height: 20px; background: #222; border-radius: 20px; overflow: hidden; margin-top: 15px; border: 1px solid #444; }
+#healthBar { width: 100%; height: 100%; background: limegreen; transition: width 0.1s ease-out; }
+#gameOver { display: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: white; text-align: center; z-index: 20; user-select: none; }
+#gameOver h1 { font-size: 80px; color: red; text-shadow: 0 0 20px rgba(255,0,0,0.5); }
+#gameOver button { margin-top: 20px; padding: 15px 30px; border: none; border-radius: 10px; background: crimson; color: white; font-size: 20px; cursor: pointer; font-weight: bold; }
+</style>
+</head>
+<body>
+
+<div id="startScreen">
+  <h1>ZOMBIE SURVIVE</h1>
+  <button onclick="startGame()">START GAME</button>
+</div>
+
+<div id="hud">
+  <div class="box">
+    <h2>🧟 Zombie Survive</h2>
+    <p>Score : <span id="score">0</span></p>
+    <p>Wave : <span id="wave">1</span></p>
+    <div class="healthContainer">
+      <div id="healthBar"></div>
+    </div>
+  </div>
+</div>
+
+<div id="gameOver">
+  <h1>GAME OVER</h1>
+  <button onclick="location.reload()">Restart</button>
+</div>
+
+<canvas id="gameCanvas"></canvas>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+const startScreen = document.getElementById("startScreen");
+
+let gameStarted = false;
+let gameRunning = true;
+let score = 0;
+let wave = 1;
+
+function resizeCanvas() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+
+const scoreText = document.getElementById("score");
+const waveText = document.getElementById("wave");
+const healthBar = document.getElementById("healthBar");
+const gameOver = document.getElementById("gameOver");
+
+const keys = {};
+let bullets = [];
+let zombies = [];
+let particles = [];
+
+const mouse = { x: canvas.width / 2, y: canvas.height / 2 };
+const player = { x: canvas.width / 2, y: canvas.height / 2, speed: 5, health: 100, radius: 45 };
+
+// Image Loading
+const catImages = ["WhatsApp Image 2026-05-18 at 12.30.53.jpeg", "WhatsApp Image 2026-05-18 at 12.30.54.jpeg", "WhatsApp Image 2026-05-18 at 12.30.54 (1).jpeg", "zombie.jpeg"].map(src => {
+    const img = new Image(); img.src = src; return img;
+});
+let currentCatIndex = 0;
+setInterval(() => { if (gameStarted && gameRunning) currentCatIndex = (currentCatIndex + 1) % catImages.length; }, 3000);
+
+const zombieImg = new Image(); zombieImg.src = "Zombie image.png";
+
+function startGame() {
+    startScreen.style.display = "none";
+    gameStarted = true;
+    gameLoop();
+}
+
+document.addEventListener("keydown", e => { keys[e.key.toLowerCase()] = true; if (e.code === "Space") shoot(); });
+document.addEventListener("keyup", e => { keys[e.key.toLowerCase()] = false; });
+document.addEventListener("mousemove", e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+document.addEventListener("click", () => { if(gameStarted) shoot(); });
+
+function shoot() {
+  if (!gameRunning) return;
+  const angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+  bullets.push({ x: player.x + Math.cos(angle + 0.2) * 50, y: player.y + Math.sin(angle + 0.2) * 50, radius: 5, speed: 14, dx: Math.cos(angle), dy: Math.sin(angle) });
+  bullets.push({ x: player.x + Math.cos(angle - 0.2) * 50, y: player.y + Math.sin(angle - 0.2) * 50, radius: 5, speed: 14, dx: Math.cos(angle), dy: Math.sin(angle) });
+  createParticles(player.x + Math.cos(angle) * (player.radius + 15), player.y + Math.sin(angle) * (player.radius + 15), "orange");
+}
+
+function spawnZombie() {
+  if (!gameStarted || !gameRunning) return;
+  zombies.push({ x: canvas.width + 50, y: Math.random() * canvas.height, radius: 25, speed: 1.5 + wave * 0.15, maxHealth: 3, health: 3 });
+}
+setInterval(spawnZombie, 1200);
+
+function createParticles(x, y, color) {
+  for (let i = 0; i < 8; i++) {
+    particles.push({ x, y, radius: Math.random() * 3 + 1, dx: (Math.random() - 0.5) * 6, dy: (Math.random() - 0.5) * 6, alpha: 1, color: color });
+  }
+}
+
+function update() {
+  if (keys["w"]) player.y -= player.speed;
+  if (keys["s"]) player.y += player.speed;
+  if (keys["a"]) player.x -= player.speed;
+  if (keys["d"]) player.x += player.speed;
+  
+  bullets.forEach((b, i) => {
+    b.x += b.dx * b.speed; b.y += b.dy * b.speed;
+    if (b.x < 0 || b.x > canvas.width || b.y < 0 || b.y > canvas.height) bullets.splice(i, 1);
+  });
+
+  zombies.forEach((z, zIndex) => {
+    const angle = Math.atan2(player.y - z.y, player.x - z.x);
+    z.x += Math.cos(angle) * z.speed; z.y += Math.sin(angle) * z.speed;
+    if (Math.hypot(player.x - z.x, player.y - z.y) < player.radius + z.radius) {
+      player.health -= 0.3;
+      healthBar.style.width = Math.max(0, player.health) + "%";
+      if (player.health <= 0) { gameOver.style.display = "block"; gameRunning = false; }
+    }
+    bullets.forEach((b, bIndex) => {
+      if (Math.hypot(b.x - z.x, b.y - z.y) < z.radius + b.radius) {
+        z.health--; bullets.splice(bIndex, 1);
+        if (z.health <= 0) { zombies.splice(zIndex, 1); score += 10; scoreText.textContent = score; }
+      }
+    });
+  });
+}
+
+function gameLoop() {
+  if (!gameStarted || !gameRunning) return;
+  update();
+  // draw(); // Fungsi draw-nya memang belum didefinisikan secara lengkap di sini sebelumnya
+  requestAnimationFrame(gameLoop);
+}
+
+// ... (letakkan ini di bawah fungsi update)
+
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // 1. Gambar Player (Kucing)
+    ctx.fillStyle = "#0099ff";
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 2. Gambar Peluru
+    ctx.fillStyle = "yellow";
+    bullets.forEach(b => {
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+        ctx.fill();
+    });
+
+    // 3. Gambar Zombie
+    ctx.fillStyle = "red";
+    zombies.forEach(z => {
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, z.radius, 0, Math.PI * 2);
+        ctx.fill();
+    });
+
+    // 4. Gambar Partikel Ledakan
+    particles.forEach((p, i) => {
+        ctx.globalAlpha = p.alpha;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        p.alpha -= 0.02;
+        if (p.alpha <= 0) particles.splice(i, 1);
+    });
+}
+
+function gameLoop() {
+  if (!gameStarted || !gameRunning) return;
+  update();
+  draw(); // <--- INI WAJIB DIPANGGIL DI SINI AGAR OBJEK MUNCUL!
+  requestAnimationFrame(gameLoop);
+}
+</script>
+</body>
+</html>
